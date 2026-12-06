@@ -177,6 +177,7 @@ bool applyTemperatureUnit(bool fahrenheit) {
     auto absolute = [fahrenheit](float v) { return fahrenheit ? v * 9.0f / 5.0f + 32.0f : (v - 32.0f) * 5.0f / 9.0f; };
     auto delta = [fahrenheit](float v) { return fahrenheit ? v * 9.0f / 5.0f : v * 5.0f / 9.0f; };
     useFahrenheit = fahrenheit;
+    normalizeTempOffset(!fahrenheit);
 
     setTempHeat = clampSetpoint(roundToStep(absolute(setTempHeat), 0.5f));
     setTempCool = clampSetpoint(roundToStep(absolute(setTempCool), 0.5f));
@@ -356,7 +357,7 @@ void buildStateJson(JsonDocument& doc) {
     settings["eu_humidity_relay"] = EU_HUMIDITY_RELAY_NAMES[constrain(euHumidityRelaySelection, 0, 2)];
     settings["eu_humidity_deadband"] = serialized(String(euHumidityDeadband, 1));
     settings["shower_mode_enabled"] = showerModeEnabled;
-    settings["temp_offset"] = serialized(String(useFahrenheit ? tempOffset * 1.8f : tempOffset, 1)); // display unit; stored in °C
+    settings["temp_offset"] = serialized(String(tempOffset, 1)); // display unit
     settings["humidity_offset"] = serialized(String(humidityOffset, 1));
     settings["temperature_unit"] = useFahrenheit ? "F" : "C";
     settings["region"] = thermostatRegion;

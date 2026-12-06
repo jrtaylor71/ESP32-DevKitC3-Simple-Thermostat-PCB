@@ -417,7 +417,7 @@ static HaValidation haValidateSettings(JsonObjectConst s) {
         if (fahrenheit == useFahrenheit) return v;
         return fahrenheit ? roundf(v * 9.0f / 5.0f + 32.0f) : roundf((v - 32.0f) * 5.0f / 9.0f);
     };
-    // temp_offset is a difference in the (possibly new) device unit; stored as ±10 °C.
+    // temp_offset is a difference in the (possibly new) device unit: ±18 °F or ±10 °C.
     if (!s["temp_offset"].isNull()) {
         float offsetLimit = fahrenheit ? 18.0f : 10.0f;
         haCheckNumber(result, s["temp_offset"], "temp_offset", -offsetLimit, offsetLimit);
@@ -681,8 +681,8 @@ static bool haApplySettings(JsonObjectConst s) {
         if (!showerModeEnabled) applyShowerMode(false);
     }
     if (!s["temp_offset"].isNull()) {
-        float offset = s["temp_offset"].as<float>();
-        tempOffset = constrain(useFahrenheit ? offset / 1.8f : offset, -10.0f, 10.0f);
+        tempOffset = s["temp_offset"].as<float>();
+        normalizeTempOffset(useFahrenheit);
     }
     if (!s["humidity_offset"].isNull()) humidityOffset = s["humidity_offset"].as<float>();
     if (!s["region"].isNull()) thermostatRegion = s["region"].as<String>();

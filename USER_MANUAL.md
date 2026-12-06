@@ -1205,7 +1205,7 @@ Contact via GitHub Issues if you experience:
 - Display Brightness: 64
 - Display Sleep: Enabled
 - Sleep Timeout: 5 minutes
-- Temperature Offset: -4.0 °C (-7.2 °F)
+- Temperature Offset: -2.0 (in the selected °F/°C unit)
 - Humidity Offset: 0%
 - Use 24-Hour Clock: Yes
 

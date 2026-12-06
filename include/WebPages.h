@@ -278,7 +278,7 @@ String generateStatusPage(float currentTemp, float currentHumidity, float hydron
     
     // Settings tab content (embedded settings form)
     html += "<div id='settings-content' class='tab-content content'>";
-    html += "<form action='/set' method='POST' onsubmit='return handleSettingsSubmit(event);'>";
+    html += "<form id='settings-form' action='/set' method='POST' autocomplete='off' onsubmit='return handleSettingsSubmit(event);'>";
     
     // Basic Settings Section
     html += "<div class='settings-section'>";
@@ -584,8 +584,8 @@ String generateStatusPage(float currentTemp, float currentHumidity, float hydron
     html += "<div style='display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 16px;'>";
     
     html += "<div class='form-group'>";
-    html += "<label class='form-label'>Temperature Offset (&deg;" + String(useFahrenheit ? "F" : "C") + ")</label>";
-    html += "<input type='number' name='tempOffset' value='" + String(useFahrenheit ? tempOffset * 1.8f : tempOffset, 1) + "' step='0.1' class='form-input'>";
+    html += "<label class='form-label'>Temperature Offset (&deg;<span id='tempOffsetUnit'>" + String(useFahrenheit ? "F" : "C") + "</span>)</label>";
+    html += "<input type='number' name='tempOffset' value='" + String(tempOffset, 1) + "' step='0.1' class='form-input'>";
     html += "</div>";
     
     html += "<div class='form-group'>";
@@ -1382,7 +1382,7 @@ String generateSettingsPage(String thermostatMode, String fanMode, float setTemp
     
     html += "<div class='form-group'>";
     html += "<label class='form-label'>Temperature Offset (&deg;" + String(useFahrenheit ? "F" : "C") + ")</label>";
-    html += "<input type='number' name='tempOffset' value='" + String(useFahrenheit ? tempOffset * 1.8f : tempOffset, 1) + "' step='0.1' class='form-input'>";
+    html += "<input type='number' name='tempOffset' value='" + String(tempOffset, 1) + "' step='0.1' class='form-input'>";
     html += "</div>";
     
     html += "<div class='form-group'>";

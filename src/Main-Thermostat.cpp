@@ -55,7 +55,7 @@
 #include "SettingsUI.h"
 
 // Version control information
-const String sw_version = "2.0.001";
+const String sw_version = "2.0.002";
 const String build_date = __DATE__;  // Compile date
 const String build_time = __TIME__;  // Compile time
 String version_info = sw_version + " (" + build_date + " " + build_time + ")";
@@ -330,7 +330,7 @@ String activePeriod = "manual";      // Current active period: "day", "night", "
 bool scheduleUpdatedFlag = false;    // Flag to indicate schedule needs to be saved
 
 // AHT20 sensor calibration offsets
-float tempOffset = 0.0; // Temperature offset in degrees (add to reading)
+float tempOffset = 0.0; // Temperature offset in the display unit (°F or °C), added to the reading
 float humidityOffset = 0.0; // Humidity offset in % (add to reading)
 
 // Add these declarations at the beginning of the file or in the appropriate section for global variables
@@ -490,8 +490,18 @@ const float tempEMAAlpha = 0.1;        // Temperature smoothing factor (0.1 = 10
 const float humidityEMAAlpha = 0.15;   // Humidity smoothing factor (0.15 = 15% new, 85% previous)
 
 float currentRoomTemperature() {
-    const float calibratedC = filteredRawTempC.load() + tempOffset;
-    return useFahrenheit ? calibratedC * 1.8f + 32.0f : calibratedC;
+    const float rawC = filteredRawTempC.load();
+    return (useFahrenheit ? rawC * 1.8f + 32.0f : rawC) + tempOffset;
+}
+
+// tempOffset is in the display unit. Pass the unit the current tempOffset value is in;
+// it is rescaled if that differs from useFahrenheit, then rounded and limited (±18 °F / ±10 °C).
+void normalizeTempOffset(bool offsetInFahrenheit) {
+    if (offsetInFahrenheit != useFahrenheit) {
+        tempOffset = useFahrenheit ? tempOffset * 1.8f : tempOffset / 1.8f;
+    }
+    const float limit = useFahrenheit ? 18.0f : 10.0f;
+    tempOffset = constrain(roundf(tempOffset * 10.0f) / 10.0f, -limit, limit);
 }
 
 static bool updateRoomReadings(float rawTempC, float rawHumidity) {
@@ -4795,6 +4805,7 @@ void handleWebRequests()
         const bool offsetFormInFahrenheit = useFahrenheit;
         if (request->hasParam("useFahrenheit", true)) {
             useFahrenheit = request->getParam("useFahrenheit", true)->value() == "on";
+            normalizeTempOffset(offsetFormInFahrenheit);
         }
         if (request->hasParam("mqttEnabled", true)) {
             mqttEnabled = request->getParam("mqttEnabled", true)->value() == "on";
@@ -4946,8 +4957,8 @@ void handleWebRequests()
         enforceEUHumidityRelayConflicts();
         
         if (request->hasParam("tempOffset", true)) {
-            const float offset = request->getParam("tempOffset", true)->value().toFloat();
-            tempOffset = constrain(offsetFormInFahrenheit ? offset / 1.8f : offset, -10.0f, 10.0f);
+            tempOffset = request->getParam("tempOffset", true)->value().toFloat();
+            normalizeTempOffset(offsetFormInFahrenheit);
         }
         if (request->hasParam("humidityOffset", true)) {
             humidityOffset = request->getParam("humidityOffset", true)->value().toFloat();
@@ -5090,10 +5101,11 @@ void handleWebRequests()
         request->send(200, "application/json", response); });
 
     server.on("/humidity", HTTP_GET, [](AsyncWebServerRequest *request)
-              { 
-        sensors_event_t humidity, temp;
-        aht.getEvent(&humidity, &temp);
-        float currentHumidity = getCalibratedHumidity(humidity.relative_humidity);
+              {
+        if (!isfinite(currentHumidity)) {
+            request->send(503, "application/json", "{\"error\": \"Humidity reading unavailable\"}");
+            return;
+        }
         String response = "{\"humidity\": \"" + String(currentHumidity) + "\"}";
         request->send(200, "application/json", response); });
 
@@ -5111,6 +5123,64 @@ void handleWebRequests()
         jsonResponse->addHeader("Cache-Control", "no-store, no-cache, must-revalidate, max-age=0");
         jsonResponse->addHeader("Pragma", "no-cache");
         jsonResponse->addHeader("Expires", "0");
+        request->send(jsonResponse); });
+
+    // Current values for the web Settings form, keyed by form field name and formatted like the form.
+    // Passwords are left out; the form keeps whatever the page was rendered with.
+    server.on("/settings.json", HTTP_GET, [](AsyncWebServerRequest *request)
+              {
+        JsonDocument doc;
+        auto oneDecimal = [](float v) { return serialized(String(v, 1)); };
+        doc["thermostatMode"] = thermostatMode;
+        doc["fanMode"] = fanMode;
+        doc["setTempHeat"] = oneDecimal(setTempHeat);
+        doc["setTempCool"] = oneDecimal(setTempCool);
+        doc["setTempAuto"] = oneDecimal(setTempAuto);
+        doc["tempSwing"] = oneDecimal(tempSwing);
+        doc["autoTempSwing"] = oneDecimal(autoTempSwing);
+        doc["fanRelayNeededHeat"] = fanRelayNeededHeat;
+        doc["fanRelayNeededCool"] = fanRelayNeededCool;
+        doc["useFahrenheit"] = useFahrenheit;
+        doc["stage1MinRuntime"] = stage1MinRuntime;
+        doc["stage2TempDelta"] = oneDecimal(stage2TempDelta);
+        doc["fanMinutesPerHour"] = fanMinutesPerHour;
+        doc["showerModeEnabled"] = showerModeEnabled;
+        doc["showerModeDuration"] = showerModeDuration;
+        doc["stage2HeatingEnabled"] = stage2HeatingEnabled;
+        doc["reversingValveEnabled"] = reversingValveEnabled;
+        doc["stage2CoolingEnabled"] = stage2CoolingEnabled;
+        doc["backupHeatEnabled"] = backupHeatEnabled;
+        doc["backupHeatRelay"] = String(backupHeatRelaySelection);
+        doc["backupHeatDelayMinutes"] = backupHeatDelayMinutes;
+        doc["backupHeatMinTempRise"] = oneDecimal(backupHeatMinTempRise);
+        doc["backupHeatMaxTempDrop"] = oneDecimal(backupHeatMaxTempDrop);
+        doc["thermostatRegion"] = thermostatRegion;
+        doc["euHumidityControlEnabled"] = euHumidityControlEnabled;
+        doc["euHumidityRelay"] = String(euHumidityRelaySelection);
+        doc["euHumiditySetpoint"] = oneDecimal(euHumiditySetpoint);
+        doc["euHumidityDeadband"] = oneDecimal(euHumidityDeadband);
+        doc["hydronicHeatingEnabled"] = hydronicHeatingEnabled;
+        doc["hydronicTempLow"] = oneDecimal(hydronicTempLow);
+        doc["hydronicTempHigh"] = oneDecimal(hydronicTempHigh);
+        doc["wifiSSID"] = wifiSSID;
+        doc["hostname"] = hostname;
+        doc["timeZone"] = timeZone;
+        doc["use24HourClock"] = use24HourClock;
+        doc["mqttEnabled"] = mqttEnabled;
+        doc["mqttServer"] = mqttServer;
+        doc["mqttPort"] = mqttPort;
+        doc["mqttUsername"] = mqttUsername;
+        doc["haApiEnabled"] = haApiEnabled;
+        doc["tempOffset"] = oneDecimal(tempOffset);
+        doc["humidityOffset"] = oneDecimal(humidityOffset);
+        doc["currentBrightness"] = currentBrightness;
+        doc["ldrDimmingEnabled"] = ldrDimmingEnabled;
+        doc["displaySleepEnabled"] = displaySleepEnabled;
+        doc["displaySleepTimeout"] = displaySleepTimeout / 60000;
+        String response;
+        serializeJson(doc, response);
+        AsyncWebServerResponse *jsonResponse = request->beginResponse(200, "application/json", response);
+        jsonResponse->addHeader("Cache-Control", "no-store, no-cache, must-revalidate, max-age=0");
         request->send(jsonResponse); });
 
     server.on("/version", HTTP_GET, [](AsyncWebServerRequest *request)
@@ -6279,7 +6349,8 @@ void loadSettings()
     euHumiditySetpoint = constrain(getOrInitFloat("euHumSet", 60.0f), 30.0f, 90.0f);
     euHumidityDeadband = constrain(getOrInitFloat("euHumDb", 5.0f), 1.0f, 20.0f);
     enforceEUHumidityRelayConflicts();
-    tempOffset = getOrInitFloat("tempOffset", -4.0);
+    tempOffset = getOrInitFloat("tempOffset", -2.0); // display unit
+    normalizeTempOffset(useFahrenheit);
     humidityOffset = getOrInitFloat("humOffset", 0.0);
     displaySleepEnabled = getOrInitBool("dispSleepEn", false);
     displaySleepTimeout = getOrInitULong("dispTimeout", 300000); // Default 5 minutes
@@ -6577,7 +6648,7 @@ void restoreDefaultSettings()
     euHumiditySetpoint = 60.0f;
     euHumidityDeadband = 5.0f;
     euHumidityDemandActive = false;
-    tempOffset = -4.0; // Reset temperature calibration offset to default
+    tempOffset = -2.0; // Reset temperature calibration offset to default (display unit)
     humidityOffset = 0.0; // Reset humidity calibration offset to default
     displaySleepEnabled = false; // Reset display sleep enabled to default
     displaySleepTimeout = 300000; // Reset display sleep timeout to default (5 minutes)

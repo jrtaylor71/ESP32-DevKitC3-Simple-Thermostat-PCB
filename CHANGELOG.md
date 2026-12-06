@@ -15,6 +15,11 @@ All notable firmware changes are documented in this file.
 
 ## [Unreleased]
 
+## [2.0.002] - 2026-12-06
+- The web Settings tab now loads the thermostat's current settings from the new `/settings.json` endpoint each time it is opened, so changes made on the touch screen, in Home Assistant, or over MQTT appear without reloading the page. Unsaved edits in the form are kept when switching tabs. After saving, the page opens fresh on the Settings tab instead of reloading, which could restore old typed values in some browsers.
+- Fixed the `/humidity` endpoint always reading the AHT20 directly; it now returns the same calibrated, filtered humidity the thermostat uses (HTTP 503 until the first valid reading).
+- The room temperature offset is now stored in the thermostat's selected unit (°F or °C) instead of always in °C, and is converted when the unit is changed. The default is -2.0 in the selected unit. Existing saved offsets are not converted: the saved number is now read in the selected unit.
+
 ## [2.0.001] - 2026-11-27
 - First release of the 2.0 native Home Assistant integration; includes all 2.0.000 development changes below.
 - Fixed the room temperature offset: raw Celsius readings are now smoothed before the offset and unit conversion are applied, so offset or unit changes take effect immediately and are not blended into the filter.

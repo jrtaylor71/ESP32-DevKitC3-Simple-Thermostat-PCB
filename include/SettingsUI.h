@@ -38,6 +38,7 @@ extern bool stage2HeatingEnabled;
 extern bool stage2CoolingEnabled;
 extern String hostname;
 extern float currentRoomTemperature();
+extern void normalizeTempOffset(bool offsetInFahrenheit);
 extern float currentHumidity;
 extern bool forceFullDisplayRefresh;
 extern bool inSettingsMenu;
@@ -622,7 +623,9 @@ bool settingsHandleTouch(uint16_t x, uint16_t y) {
             autoTempSwing = editAutoTempSwing;
             fanRelayNeededHeat = editFanRelayNeededHeat;
             fanRelayNeededCool = editFanRelayNeededCool;
+            const bool wasFahrenheit = useFahrenheit;
             useFahrenheit = editUseFahrenheit;
+            normalizeTempOffset(wasFahrenheit);
             saveSettings();
             setDisplayUpdateFlag();
             currentPage = PAGE_MENU;

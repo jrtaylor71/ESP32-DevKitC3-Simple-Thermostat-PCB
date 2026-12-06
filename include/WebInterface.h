@@ -609,12 +609,52 @@ function showTab(tabName) {
     
     currentTab = tabName;
     
+    if (tabName === 'settings') {
+        refreshSettingsForm();
+    }
+    
     // Handle auto-refresh for status tab
     if (tabName === 'status') {
         startAutoRefresh();
     } else {
         stopAutoRefresh();
     }
+}
+
+// Set when the user edits the Settings form, so reopening the tab does not discard unsaved edits.
+let settingsFormDirty = false;
+
+function refreshSettingsForm() {
+    const form = document.getElementById('settings-form');
+    if (!form || settingsFormDirty) return;
+    fetch('/settings.json?ts=' + Date.now(), { cache: 'no-store' })
+    .then(response => {
+        if (!response.ok) throw new Error('HTTP ' + response.status);
+        return response.json();
+    })
+    .then(data => {
+        if (settingsFormDirty) return;
+        Object.keys(data).forEach(name => {
+            const field = form.elements.namedItem(name);
+            if (!field || field.type === 'hidden') return;
+            const value = data[name];
+            if (field.type === 'checkbox') {
+                field.checked = !!value;
+            } else if (field.tagName === 'SELECT') {
+                if (Array.from(field.options).some(o => o.value === String(value))) field.value = String(value);
+            } else {
+                field.value = String(value);
+            }
+        });
+        const unit = document.getElementById('tempOffsetUnit');
+        if (unit) unit.textContent = data.useFahrenheit ? 'F' : 'C';
+        const region = document.getElementById('thermostatRegion');
+        if (region) region.dispatchEvent(new Event('change'));
+        settingsFormDirty = false;
+    })
+    .catch(error => {
+        console.error('Settings refresh error:', error);
+    });
 }
 
 function startAutoRefresh() {
@@ -739,9 +779,10 @@ function handleSettingsSubmit(event) {
     .then(data => {
         if (data.status === 'success') {
             showAlert(data.message, 'success');
-            // Optional: refresh the page to show updated values
+            settingsFormDirty = false;
+            // Load a fresh page on the Settings tab (a plain reload can restore stale typed values).
             setTimeout(() => {
-                location.reload();
+                window.location.href = '/?tab=settings&r=' + Date.now();
             }, 2000);
         } else {
             showAlert('Error saving settings: ' + (data.message || 'Unknown error'), 'error');
@@ -810,6 +851,13 @@ function handleScheduleSubmit(event) {
 
 // Initialize the interface when page loads
 document.addEventListener('DOMContentLoaded', function() {
+    const settingsForm = document.getElementById('settings-form');
+    if (settingsForm) {
+        const markDirty = event => { if (event.isTrusted) settingsFormDirty = true; };
+        settingsForm.addEventListener('input', markDirty);
+        settingsForm.addEventListener('change', markDirty);
+    }
+
     // Check URL parameters for tab switching
     const urlParams = new URLSearchParams(window.location.search);
     const tabParam = urlParams.get('tab');

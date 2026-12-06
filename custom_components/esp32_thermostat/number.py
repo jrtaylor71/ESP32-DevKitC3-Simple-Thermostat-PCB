@@ -191,7 +191,7 @@ NUMBERS: tuple[ThermostatNumberEntityDescription, ...] = (
     ThermostatNumberEntityDescription(
         key="temp_offset",
         translation_key="temp_offset",
-        # Temperature difference in the device unit (firmware stores ±10 °C).
+        # Temperature difference in the device unit (±18 °F / ±10 °C).
         native_min_value=-18.0,
         native_max_value=18.0,
         native_step=0.1,
